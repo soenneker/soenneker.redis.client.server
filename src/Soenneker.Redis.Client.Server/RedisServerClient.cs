@@ -1,5 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
-using Soenneker.Dictionaries.Singletons;
+using Soenneker.Dictionaries.SingletonKeys;
 using Soenneker.Extensions.ValueTask;
 using Soenneker.Redis.Client.Abstract;
 using Soenneker.Redis.Client.Server.Abstract;
@@ -14,22 +14,20 @@ namespace Soenneker.Redis.Client.Server;
 /// <inheritdoc cref="IRedisServerClient" />
 public sealed class RedisServerClient : IRedisServerClient
 {
-    private const string _defaultKey = "default";
-
     private readonly ILogger<RedisServerClient> _logger;
     private readonly IRedisClient _redisClient;
 
-    private readonly SingletonDictionary<IServer, ServerKey> _clients;
+    private readonly SingletonKeyDictionary<ServerKey, IServer> _clients;
 
     public RedisServerClient(ILogger<RedisServerClient> logger, IRedisClient redisClient)
     {
         _logger = logger;
         _redisClient = redisClient;
 
-        _clients = new SingletonDictionary<IServer, ServerKey>(CreateServer);
+        _clients = new SingletonKeyDictionary<ServerKey, IServer>(CreateServer);
     }
 
-    private async ValueTask<IServer> CreateServer(string _, ServerKey key, CancellationToken token)
+    private async ValueTask<IServer> CreateServer(ServerKey key, CancellationToken token)
     {
         _logger.LogDebug(">> RedisServerClient: Building IServer from multiplexer...");
 
@@ -46,12 +44,12 @@ public sealed class RedisServerClient : IRedisServerClient
     }
 
     public ValueTask<IServer> Get(CancellationToken cancellationToken = default) =>
-        _clients.Get(_defaultKey, ServerKey.Default, cancellationToken);
+        _clients.Get(ServerKey.Default, cancellationToken);
 
     public ValueTask<IServer> Get(string connectionString, CancellationToken cancellationToken = default)
     {
         var key = new ServerKey(true, connectionString);
-        return _clients.Get("connection:" + connectionString, key, cancellationToken);
+        return _clients.Get(key, cancellationToken);
     }
 
     /// <summary>
@@ -68,5 +66,7 @@ public sealed class RedisServerClient : IRedisServerClient
     private readonly record struct ServerKey(bool HasExplicitConnectionString, string? ConnectionString)
     {
         public static readonly ServerKey Default = new(false, null);
+
+        public override int GetHashCode() => ConnectionString?.GetHashCode() ?? 0;
     }
 }
